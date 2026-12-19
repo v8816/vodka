@@ -146,17 +146,20 @@ fn pipeline_keys() {
         ],
         "159820eaf15639f4ea4dfe516ba2e0de7b13000b628c250ab2c9b10a16fb04be",
     );
+    // The disk name still uses the first 32 hex digits. Also pin the full
+    // digest used for sharing depth-only mesh states during startup.
     pin(
         "pipeline keys",
         [
             section(MAKE, "pub(crate) fn key_of", "\n}"),
             section(MAKE, "fn quad_key(", "\n}"),
             section(BLOBS, "pub(crate) fn name(", "\n}"),
+            section(BLOBS, "pub(super) fn digest(", "\n}"),
             section(BLOBS, "fn path_of(", "\n}"),
             section(CREATED, "const FILE:", "const STAGES:").trim(),
             section(HOST, "pub(crate) fn describe(", "#[cfg(test)]"),
         ],
-        "3f88bd2a41c58cf2603f4537b4f6b412052103f0639891dc9adc1b25206f0fc0",
+        "8e98699952f55fc691b945db4c54850c934f0c4fc164276c078a235115fba0d9",
     );
     // Stage selection, shared SRVs and descriptor flags affect the serialized
     // root even before the first root parameter is pushed. Start at fn build(
@@ -171,7 +174,7 @@ fn pipeline_keys() {
             section(HOST, "fn build(", "let make = |desc:"),
             section(HOST, "fn code_bytes", "\n#[cfg(test)]"),
         ],
-        "166e4234f6dee1ad79e7d08bcb762b7b6fb540ba45a82ca0430f1d6720b3ec29",
+        "6190969fcb136cbb4a9f2431ae15fcf432149ab3246200e64c113fc07b6f9898",
     );
     // Include the conversion both to and from sampler words, as well as
     // the ordered table and the places appended to the serialized root.

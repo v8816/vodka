@@ -24,6 +24,16 @@ use windows::Win32::Graphics::Direct3D::ID3DBlob;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
 
+/// Offline checks only benefit the next process if its sampler places are stable.
+/// Don't assign new slots or consume the per-thread flag used by live pipelines.
+pub(super) fn reusable(samplers: &[StaticSampler]) -> bool {
+    let Some(made) = MADE.get().filter(|_| !samplers.is_empty()) else {
+        return true;
+    };
+    let made = made.lock().unwrap_or_else(|e| e.into_inner());
+    made.samplers.starts_with(&TITLE) && samplers.iter().all(|s| TITLE.contains(&words(s)))
+}
+
 /// Filter, the three address modes, LOD bias (bits), anisotropy, comparison,
 /// border, least and greatest LOD (bits).
 type Words = [u32; 10];

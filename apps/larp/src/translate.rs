@@ -1060,7 +1060,10 @@ fn input_files<'a>(paths: &'a [PathBuf], cache: Option<&Path>) -> impl Iterator<
     let cache = cache.and_then(|dir| dir.canonicalize().ok());
     paths.iter().flat_map(move |root| {
         let skip = cache.as_ref().and_then(|cache| nested_output(root, cache));
-        walkdir::WalkDir::new(root).into_iter().filter_entry(move |entry| {
+        // Start shader discovery before unrelated siblings without reordering explicit roots.
+        walkdir::WalkDir::new(root).sort_by_key(|entry| {
+            !(entry.file_type().is_file() && entry.file_name().eq_ignore_ascii_case("shaders.rpf"))
+        }).into_iter().filter_entry(move |entry| {
             entry.depth() == 0 || !entry.file_type().is_dir() || skip.as_ref().is_none_or(|skip| {
                 let mut parts = skip.components();
                 !entry.path().components().all(|part| parts.next().is_some_and(|p| same_component(part, p)))
