@@ -2141,6 +2141,7 @@ fn end_startup() {
     if let Some(observer) = super::PSO_OBSERVER.get() {
         (observer.drained)();
     }
+    super::blobs::finish_shadows();
     prebind::finish();
 }
 
@@ -3518,13 +3519,16 @@ impl StartupRecovery {
 
     fn observe(&mut self, headroom: Option<u64>, now: Instant) {
         let Some(bytes) = headroom else {
+            self.slots = self.initial;
             self.healthy = None;
             return;
         };
-        // Drop speculative additions in the pressure band. BulkLimit
-        // still cuts the fitted pool to two or one immediately.
-        if bytes < RESUME_BYTES {
-            self.slots = self.initial;
+        // A reserve needs the same headroom to take another job as it did
+        // to start. Existing compiles finish. BulkLimit can still cut the
+        // initially fitted pool to two or one under pressure.
+        let affordable = (bytes / PHYS_PER_WORKER) as usize;
+        if affordable < self.slots {
+            self.slots = self.initial.max(affordable);
             self.healthy = None;
             return;
         }
@@ -4937,6 +4941,28 @@ mod tests {
             let (steady, held) = fit_to_free_ram((12, 16), Some(avail));
             assert!(held >= steady, "{avail}");
         }
+    }
+
+    #[test]
+    fn startup_reserves_need_current_headroom_on_every_claim() {
+        let mut queue = Queue::new();
+        let pending = Arc::new(Pending::new(Vec::new(), None));
+        assert_eq!(queue.push(&pending, QUEUED), Some(true));
+        queue.finish_spawning(5, 8);
+        let room = 7 * PHYS_PER_WORKER;
+        for sample in [Some((room - 1, room)), Some((room, room - 1)), None] {
+            let r = queue.recovery.as_mut().unwrap();
+            r.slots = 7;
+            r.healthy = Some((Instant::now(), Instant::now()));
+            assert!(queue.pause_for_memory(6, || sample));
+            let r = queue.recovery.as_ref().unwrap();
+            assert_eq!(r.slots, if sample.is_some() { 6 } else { 5 });
+            assert!(r.healthy.is_none());
+            assert!(!queue.pause_for_memory(4, || sample));
+            // A single better sample must not immediately grant a slot.
+            assert!(queue.pause_for_memory(6, || Some((room, room))));
+        }
+        assert!(Arc::ptr_eq(&queue.pop(0).unwrap(), &pending));
     }
 
     #[test]

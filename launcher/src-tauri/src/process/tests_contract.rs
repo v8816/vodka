@@ -38,6 +38,13 @@ type Env = BTreeMap<&'static str, &'static str>;
 
 fn basic() -> Env {
     Env::from([
+        ("LARP_DEFER_LISTS", "0"),
+        ("LARP_DSTORAGE_PRIORITY", "match"),
+        ("LARP_LIGHTING_SPLIT", "0"),
+        ("LARP_P11_SPLIT", "0"),
+        ("LARP_AUDIO_TIMING", "1"),
+        ("LARP_INFLATE_STATS", "1"),
+        ("LARP_THIN_TRACE_MS", "50"),
         ("LARP_LOG", "info"),
         ("NO_COLOR", "1"),
         ("LARP_CACHE_DIR", "@/warm cache"),
@@ -99,6 +106,32 @@ fn action(config: &Config, root: &Path, kind: Kind, translate: bool) -> Command 
     let mut child = prepare_command_for_adapter(config, root, kind, None).unwrap();
     append_action_args(&mut child, config, kind, translate);
     child
+}
+
+#[test]
+fn v8816_opt_out_leaves_runtime_overrides_alone_for_play_and_preparation() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let mut config = fixture(root);
+    config.launch.v8816_streaming = false;
+    let saved = to_value(&config).unwrap();
+    assert_eq!(saved["launch"]["v8816Streaming"], false);
+    let mut config: Config = serde_json::from_value(saved).unwrap();
+    for (kind, mode) in [
+        (Kind::Play, "full"),
+        (Kind::Shaders, "fast"),
+        (Kind::Shaders, "balanced"),
+        (Kind::Shaders, "full"),
+    ] {
+        config.launch.prepare_mode = mode.into();
+        let child = action(&config, root, kind, false);
+        for key in [
+            "LARP_DEFER_LISTS", "LARP_DSTORAGE_PRIORITY", "LARP_LIGHTING_SPLIT", "LARP_P11_SPLIT",
+            "LARP_AUDIO_TIMING", "LARP_INFLATE_STATS", "LARP_THIN_TRACE_MS",
+        ] {
+            assert!(!child.get_envs().any(|(name, _)| name == key), "{mode}: {key}");
+        }
+    }
 }
 
 #[test]

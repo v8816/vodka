@@ -586,6 +586,7 @@ function launchChoiceLabel(label: string): string {
 }
 
 function renderLaunchFieldRow(field: LaunchFieldMeta, customControl?: string): string {
+  if (field.key === 'v8816Streaming' && state.config.linux) return ''
   const id = field.control === 'dll' ? 'path-mfgUnlocker' : 'option-' + field.key
   const val = state.config.launch[field.key]
   const modified = isLaunchModified(field.key)

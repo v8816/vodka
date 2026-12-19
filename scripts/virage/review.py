@@ -208,6 +208,7 @@ def collect(paths, output, cmp):
 
 
 def replay(doc, root, cmp):
+    root = proof.plain(Path(root)).resolve(strict=True)
     p, refs = doc["payload"], doc["artifacts"]
     require(binding(p, refs) == p["bundleSha256"], "forged review binding")
     paths = {x["role"]: root / x["path"] for x in refs}

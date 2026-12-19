@@ -1169,9 +1169,14 @@ mod tests {
         }
     }
 
+    fn model_fixture(name: &str) -> PathBuf {
+        // Windows CI can expose TEMP as an 8.3 alias. These tests need a direct path.
+        std::env::temp_dir().canonicalize().unwrap().join(format!("larp-nr-{name}-{}", std::process::id()))
+    }
+
     #[test]
     fn missing_or_tampered_compatibility_gives_f10_guidance() {
-        let root = std::env::temp_dir().join(format!("larp-nr-compat-{}", std::process::id()));
+        let root = model_fixture("compat");
         let compat = root.join("dlss-nr-compat");
         std::fs::create_dir_all(&compat).unwrap();
         assert!(matches!(compatibility(&root), Err(MISSING)));
@@ -1224,7 +1229,7 @@ mod tests {
 
     #[test]
     fn ordinary_local_model_is_pinned_and_still_requires_a_signature() {
-        let root = std::env::temp_dir().join(format!("larp-nr-path-{}", std::process::id()));
+        let root = model_fixture("path");
         std::fs::create_dir(&root).unwrap();
         let path = root.join(RUNTIME);
         std::fs::write(&path, b"unsigned model").unwrap();

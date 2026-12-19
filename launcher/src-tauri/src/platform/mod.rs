@@ -22,12 +22,13 @@ use tauri::{State, async_runtime};
 
 /// The Linux shell owns the guest lifecycle, paths and preparation output.
 pub(crate) const WRAPPED: bool = cfg!(target_os = "linux");
-pub(crate) const UPDATES: bool = cfg!(windows);
+// The upstream updater installs a different launcher and runtime as a pair.
+pub(crate) const UPDATES: bool = false;
 pub(crate) fn authorize_update() -> Reply<()> {
     if UPDATES {
         Ok(())
     } else {
-        Err("Use the manual Linux release archive".into())
+        Err("Download the Vodka v8816 release archive and extract it into a new folder.".into())
     }
 }
 pub(crate) fn runtime_allowed(id: &str) -> bool {
@@ -61,13 +62,13 @@ pub(crate) struct Capabilities {
 pub(crate) fn capabilities(base: &Path, c: &Config) -> Capabilities {
     let root = c.paths.larp_exe.parent().map(Path::to_owned);
     let facts = Capabilities {
-        update_mode: "automatic",
+        update_mode: "manual",
         archive: "vodka-win64.zip",
         profile: true,
         agility: true,
         shortcut: true,
         required_checks: vec!["cpu", "gamefiles", "shaders"],
-        actions: vec!["play", "shaders", "profile", "update"],
+        actions: vec!["play", "shaders", "profile", "releases"],
         runtime_dir: root.clone(),
         core: c.paths.larp_exe.clone(),
         shader_dir: root.and_then(|r| crate::pcsetup::resolve_shader_replace_dir(c, &r)),
@@ -83,6 +84,17 @@ pub(crate) fn capabilities(base: &Path, c: &Config) -> Capabilities {
         messages: vec![],
     };
     host_facts(base, c, facts)
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn fork_uses_manual_updates_and_keeps_windows_capabilities() {
+    let facts = capabilities(Path::new("."), &Config::default());
+    assert_eq!(facts.update_mode, "manual");
+    assert!(facts.actions.contains(&"releases") && !facts.actions.contains(&"update"));
+    assert!(authorize_update().is_err());
+    assert!(facts.profile && facts.agility && facts.shortcut);
+    assert!(crate::COMMUNITY_LINKS.contains(&("releases", "https://github.com/v8816/vodka-v8816/releases")));
 }
 
 #[tauri::command]

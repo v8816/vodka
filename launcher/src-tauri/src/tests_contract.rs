@@ -83,7 +83,7 @@ fn empty_config_has_the_windows_wire_defaults() {
             "streamBudget": null, "cardBudget": null, "keptMipsMb": null,
             "ultimateEdition": false, "viceCityPack": false,
             "dlssPreset": "default", "dlssInt8": "off", "rt": "hardware", "mipBias": null,
-            "subrenderWorkers": 0, "lazyPipelines": false, "prepareMode": "full",
+            "subrenderWorkers": 0, "v8816Streaming": true, "lazyPipelines": false, "prepareMode": "full",
             "perfOverlay": false, "hidePipelineBanner": false, "autoMinimize": true, "autoRuntimes": true,
             "gameLanguage": "auto", "ultrawide": false, "disableNativeMods": false,
             "allowTearing": true, "vsync": false, "asyncCompute": true,
@@ -123,7 +123,8 @@ fn initial_paths_distinguish_working_directory_portable_and_base() {
 
             fs::write(install.join("vodka-portable.txt"), "").unwrap();
             assert!(portable_directory(&install));
-            assert!(!use_legacy_directory(&install, false));
+            let launcher = install.join("vodka-launcher.exe");
+            assert_eq!(platform::base_dir(&launcher, || panic!("portable")).unwrap(), install);
             fs::create_dir(install.join("cache")).unwrap();
             fs::create_dir(install.join("data")).unwrap();
             fs::write(install.join("vodka.exe"), "").unwrap();
@@ -191,7 +192,8 @@ fn initial_environment_beats_discovery_but_saved_paths_win_on_reload() {
             config.paths.cache_dir = root.join("saved cache");
             config.save(&base).unwrap();
             assert!(portable_directory(&base));
-            assert!(use_legacy_directory(&base, false));
+            let launcher = base.join("vodka-launcher.exe");
+            assert_eq!(platform::base_dir(&launcher, || panic!("saved config")).unwrap(), base);
             assert_eq!(Config::load(&base).unwrap(), config);
         },
     );

@@ -461,6 +461,8 @@ class MediaTests(unittest.TestCase):
         # Collection already decoded every original clip. Avoid repeating the decoder
         # for tests that change only the detached decision and metadata.
         with patch.object(review, "decode"):
+            # Resume can supply another spelling of the same root (Windows 8.3 paths).
+            self.assertEqual(review.replay(doc, paths[0] / "..", cmp), "review")
             compare(3)
             p = doc["payload"]
             p.update(reviewedUtc=proof.now(), decision="approved", findings=["rain at 12 s checked"])

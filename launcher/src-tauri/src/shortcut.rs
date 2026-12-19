@@ -140,6 +140,12 @@ mod tests {
             .join("vodka-launcher.exe");
         fs::create_dir(exe.parent().unwrap()).unwrap();
         fs::write(&exe, b"fixture").unwrap();
+        // IShellLink returns a long Win32 target even when TEMP uses an 8.3 alias.
+        #[cfg(windows)]
+        let exe = {
+            let full = exe.canonicalize().unwrap();
+            PathBuf::from(full.to_str().unwrap().trim_start_matches(r"\\?\"))
+        };
         (desktop, exe)
     }
 

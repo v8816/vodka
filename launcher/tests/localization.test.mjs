@@ -464,6 +464,17 @@ test('the shared shell keeps preparation results and cancellation available duri
   assert.match(read('../src/pages/settings.ts'), /renderProfileControls\(\)/)
 })
 
+test('v8816 streaming is a localized advanced toggle', async () => {
+  const field = launchFields.find(f => f.key === 'v8816Streaming')
+  assert.equal(field.control, 'toggle')
+  assert.ok(advancedEngineFields.includes(field.key))
+  for (const code of languages) {
+    const catalog = (await import('../src/locales/' + code + '.ts')).default
+    assert.ok(catalog[field.label]?.includes('v8816'), code)
+    assert.ok(catalog[field.description]?.trim(), code)
+  }
+})
+
 test('shader progress toggle and drawer messages are translated in all 13 locales', async () => {
   const field = launchFields.find(field => field.key === 'hidePipelineBanner')
   assert.equal(field.control, 'toggle')

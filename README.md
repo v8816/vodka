@@ -1,4 +1,33 @@
-# VODKA
+# Vodka v8816
+
+Community Windows build of [VODKA by skuza](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1), based on v0.8.1. This fork has its own [releases](https://github.com/v8816/vodka-v8816/releases) and [issue tracker](https://github.com/v8816/vodka-v8816/issues).
+
+**[Windows x64 ZIP · preview 1](https://github.com/v8816/vodka-v8816/releases/download/v0.8.1-v8816.1/vodka-win64.zip)** · **[SHA256SUMS.txt](https://github.com/v8816/vodka-v8816/releases/download/v0.8.1-v8816.1/SHA256SUMS.txt)** · [Source](https://github.com/v8816/vodka-v8816/tree/v0.8.1-v8816.1)
+
+## Установка на Windows
+
+1. Скачай ZIP и `SHA256SUMS.txt` одной версии. В PowerShell выполни `Get-FileHash .\vodka-win64.zip -Algorithm SHA256` и сравни результат с файлом контрольных сумм.
+2. Распакуй архив в новую папку вне игры. Открой `vodka-launcher.exe`. В разделе **Настройки → Лаунчер → Папки** выбери свою игру. Для продолжения со старыми сохранениями и кэшем укажи прежние папки данных и кэша.
+3. Дождись установки нужных компонентов. При первом запуске после обновления часть шейдеров и пайплайнов может потребовать подготовки. Очищать кэш не нужно.
+4. **Режим загрузки v8816** включён по умолчанию. Переключатель находится в разделе **Настройки → Дополнительно → Производительность**. После изменения перезапусти игру. Если FPS снизился, попробуй отключить режим и сравни один и тот же маршрут.
+
+## What changed in this fork
+
+The Windows launcher can process graphics commands immediately and match storage priorities during resource streaming. This may reduce stalls on some systems and lower frame rates on others. In **Settings → Advanced → Performance**, turn **v8816 streaming mode** off to stop applying the overrides on the next launch. Any environment variables you set yourself still apply.
+
+| Scope | Values applied to Play and shader preparation |
+| --- | --- |
+| Command lists and storage | `LARP_DEFER_LISTS=0`, `LARP_DSTORAGE_PRIORITY=match` |
+| Lighting passes | `LARP_LIGHTING_SPLIT=0`, `LARP_P11_SPLIT=0` |
+| Local timing diagnostics | `LARP_AUDIO_TIMING=1`, `LARP_INFLATE_STATS=1`, `LARP_THIN_TRACE_MS=50` |
+
+This mode leaves graphics quality, texture settings and rendering thread count alone. It only affects processes started by the Windows launcher.
+
+The runtime prioritizes the shader archive, shares successful duplicate graphics checks and prepares eligible compute pipelines for reuse in the game. It also shares matching depth-only mesh states during startup and avoids copying validated driver blobs. The fork uses its own `warmed-pipelines-v8816-v2-*` files for offline graphics checks. Keep your existing shader and pipeline caches. The first run may still need to update the startup manifest and prepare changed shaders.
+
+The base release already includes [our fix for shared memory slots with pending writes](https://github.com/skuza-oss/vodka/pull/4232). This fork keeps upstream's memory recovery and warm startup worker selection. The original project guide and credits follow.
+
+## Original project
 
 **[💬 Join VODKA on Fluxer](https://fluxer.gg/KWtkSeP9)** · **[☕ Support on Ko-fi](https://ko-fi.com/skuza)**
 
@@ -10,7 +39,7 @@ VODKA (by **skuza**) is a high-performance standalone Windows x64 fork of `larp`
 
 - Chat, help and news: [VODKA on Fluxer](https://fluxer.gg/KWtkSeP9)
 - Support development: [Ko-fi](https://ko-fi.com/skuza)
-- Mirror (code and releases, used by the launcher when GitHub is down): [git.gtahub.st/skuza/vodka](https://git.gtahub.st/skuza/vodka)
+- Original VODKA mirror at [git.gtahub.st/skuza/vodka](https://git.gtahub.st/skuza/vodka)
 
 ## Requirements
 
@@ -23,11 +52,9 @@ VODKA (by **skuza**) is a high-performance standalone Windows x64 fork of `larp`
 
 ## Quick start
 
-For a per-user Windows installation, download `VODKA-Setup.exe` and `SHA256SUMS.txt` from the same release. Compare the installer hash using `Get-FileHash -Algorithm SHA256 .\VODKA-Setup.exe` before running it. Choose a dedicated VODKA folder.
+Download `vodka-win64.zip` and `SHA256SUMS.txt` from the same [Vodka v8816 release](https://github.com/v8816/vodka-v8816/releases). Compare the listed hash with the output of `Get-FileHash -Algorithm SHA256 .\vodka-win64.zip`, then extract the ZIP to a new writable folder outside your game directory.
 
-For a portable installation, download `vodka-win64.zip` and `SHA256SUMS.txt` from the same release. Compare the listed hash with the output of `Get-FileHash -Algorithm SHA256 .\vodka-win64.zip`, then extract the ZIP to a writable folder outside your game directory.
-
-To keep launcher settings beside the executable, create an empty file named `vodka-portable.txt` next to `vodka-launcher.exe` before first launch. Existing saves and settings stay where they are.
+Windows launcher settings default to `%APPDATA%\app.skuza.vodka\v8816`. To keep them beside the executable, create an empty file named `vodka-portable.txt` next to `vodka-launcher.exe` before first launch.
 
 New installations follow the Windows display language. Choose **Settings → Launcher → Language** to switch languages or return to **System Default**. This setting only changes the launcher. The game has its own text and subtitle setting.
 
@@ -50,7 +77,7 @@ If the launcher reports a missing Microsoft Edge WebView2 Runtime, install or re
 
 To watch the opening videos, turn off **Settings → Game → Skip intro videos** before starting the game.
 
-**Go back to an older version** in **Settings → Launcher → Version → Other versions**. Select an eligible stable release from v0.4.15 onward, then confirm **Install and restart**. This changes the VODKA launcher and runtime together. Game files, saves and caches stay in place. Older launchers may ignore newer settings, so keep a copy of custom settings and shaders. Use **Check for updates** to return to the latest release.
+**Update or roll back manually.** Open **Settings → Launcher → Version → Open releases**, verify the chosen ZIP and extract it into its own folder. Keep the launcher, runtime and entire `shader-replace` folder together. Close the current launcher before opening a different version. Keep your previous folder until you have tested the new one.
 
 ### In-game settings and performance
 
@@ -287,6 +314,8 @@ Scheduling, pipeline retention and long-frame diagnostics incorporate work from 
 ## Build from source
 
 Install Rust via rustup, Visual Studio Build Tools with the C++ x64 workload and Windows SDK, and an x64 DirectX Shader Compiler. This checkout specifies its Rust toolchain in `rust-toolchain.toml`. Set `DXC` to select a specific compiler. The launcher also needs Node.js 24, pnpm 11 and WebView2. Install NSIS for the Windows installer.
+
+To reproduce the Windows preview, use the x64 DXC **1.8.2502.11** from `Microsoft.Windows.SDK.CPP` **10.0.26100.7175** and run `.\scripts\build-release.ps1 -SkipInstaller` on a clean checkout. Keep `dxc.exe`, `dxcompiler.dll` and `dxil.dll` together. Other compilers can produce different DXIL bytes. The packaging script verifies the shader pack against the launcher fingerprint.
 
 Run checks from the repository root in PowerShell. The launcher check installs the locked dependencies and builds the web UI before compiling the Tauri tests. These checks do not require game files.
 

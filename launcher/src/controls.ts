@@ -256,6 +256,12 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
+    key: 'v8816Streaming',
+    label: 'v8816 streaming mode',
+    description: 'Processes graphics commands immediately and prioritizes loading resources. FPS may drop. Restart the game to apply.',
+    control: 'toggle',
+  },
+  {
     key: 'subrenderWorkers',
     label: 'Rendering threads',
     description: 'CPU threads for rendering. Leave on Auto unless testing.',
@@ -549,6 +555,7 @@ export const advancedEngineFields: string[] = [
   'prepareMode',
   'lazyPipelines',
   'gpuCrashDiagnostics',
+  'v8816Streaming',
   'subrenderWorkers',
   'mipBias',
   'streamBudget',

@@ -180,6 +180,37 @@ fn reload_dxil(container: &[u8], quad: bool) -> Option<Arc<[u8]>> {
         }
     }
 }
+// The last worker, the startup monitor and the render-phase wait can all
+// finish the same batch. Give overlapping sweeps different disk reads to do.
+// Each caller still covers its own snapshot, including entries that another
+// caller may not have seen yet. Never hold two locks or wait with SHADERS held.
+const SHED_GROUPS: usize = 32;
+static SHEDDING: [Mutex<()>; SHED_GROUPS] = [const { Mutex::new(()) }; SHED_GROUPS];
+
+fn shed_snapshot(shaders: &HashMap<[u8; 32], Arc<Shader>>) -> [Vec<Arc<Shader>>; SHED_GROUPS] {
+    let mut groups = std::array::from_fn(|_| Vec::new());
+    // The hash stays put even if the table grows between snapshots.
+    for (hash, shader) in shaders {
+        groups[usize::from(hash[0]) % SHED_GROUPS].push(Arc::clone(shader));
+    }
+    groups
+}
+
+fn visit_shed_groups(locks: &[Mutex<()>], mut visit: impl FnMut(usize)) {
+    let mut busy = Vec::new();
+    for (i, lock) in locks.iter().enumerate() {
+        if let Ok(_guard) = lock.try_lock() {
+            visit(i);
+        } else {
+            busy.push(i);
+        }
+    }
+    for i in busy {
+        let _guard = locks[i].lock().unwrap_or_else(|e| e.into_inner());
+        visit(i);
+    }
+}
+
 /// Drops translated DXIL bytecodes from non-replaced shaders once warmup has
 /// finished, keeping `Shader::container` and binding metadata resident. Late
 /// pipelines reload DXIL on demand via `Shader::dxil_bytes` without re-pinning.
@@ -188,24 +219,27 @@ pub(crate) fn shed_dxil() {
     if !shed_dxil_enabled() {
         return;
     }
-    let snapshot: Vec<Arc<Shader>> = {
+    let snapshot = {
         let guard = SHADERS.lock().unwrap_or_else(|e| e.into_inner());
-        guard.as_ref().map(|m| m.values().cloned().collect()).unwrap_or_default()
+        let Some(shaders) = guard.as_ref() else { return };
+        shed_snapshot(shaders)
     };
     let mut count = 0u64;
     let mut freed = 0u64;
-    for s in &snapshot {
-        for quad in [false, true] {
-            if let Some(bytes) = s.shed_dxil_if_safe(quad) {
+    visit_shed_groups(&SHEDDING, |group| {
+        for s in &snapshot[group] {
+            for quad in [false, true] {
+                if let Some(bytes) = s.shed_dxil_if_safe(quad) {
+                    count += 1;
+                    freed += bytes;
+                }
+            }
+            if let Some(bytes) = s.shed_unreplaced_if_safe() {
                 count += 1;
                 freed += bytes;
             }
         }
-        if let Some(bytes) = s.shed_unreplaced_if_safe() {
-            count += 1;
-            freed += bytes;
-        }
-    }
+    });
     if count > 0 {
         tracing::info!(count, freed_mb = format_args!("{:.1}", freed as f64 / (1024.0 * 1024.0)), "shader translations: shed DXIL blobs after warmup (reloaded from shader cache on demand)");
     }
@@ -268,11 +302,16 @@ pub(crate) struct Translated {
 }
 
 impl Translated {
-    /// Moves `host.dxil` into the sheddable slot and records its bytes in `KEPT`.
-    fn store_dxil(&mut self) {
+    fn move_dxil(&mut self) -> u64 {
         let bytes: Arc<[u8]> = Arc::from(std::mem::take(&mut self.host.dxil));
         let len = bytes.len() as u64;
         *self.dxil.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes);
+        len
+    }
+
+    /// Moves `host.dxil` into the sheddable slot and records its bytes in `KEPT`.
+    fn store_dxil(&mut self) {
+        let len = self.move_dxil();
         KEPT[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         KEPT[3].fetch_add(len, std::sync::atomic::Ordering::Relaxed);
     }
@@ -842,6 +881,15 @@ fn untranslated(
     Some(native_half(host, programs))
 }
 
+fn native_programs(container: &[u8]) -> Result<Vec<larp_shader::NativeProgram>, String> {
+    use larp_shader::{Container, FourCC};
+    let c = Container::parse(container).map_err(|e| e.to_string())?;
+    match c.part(FourCC::DXIL) {
+        Some(part) => larp_shader::native_programs(part.data).map_err(|e| e.to_string()),
+        None => Ok(Vec::new()),
+    }
+}
+
 /// The translation of `container`, or with `quad_masked` its quad mask variant
 /// (`larp_shader::emit::translate_quad_masked`).
 fn translate(
@@ -850,14 +898,9 @@ fn translate(
     unpromoted: bool,
     builder_spilled: Option<&OnceLock<bool>>,
 ) -> Result<Translated, String> {
-    use larp_shader::{Container, FourCC};
     // The translation depends on it (a view index past a capped heap).
     crate::descriptor::host::probe_view_limit();
-    let c = Container::parse(container).map_err(|e| e.to_string())?;
-    let programs = match c.part(FourCC::DXIL) {
-        Some(part) => larp_shader::native_programs(part.data).map_err(|e| e.to_string())?,
-        None => Vec::new(),
-    };
+    let programs = native_programs(container)?;
     if let Some(cell) = builder_spilled {
         let _ = cell.set(programs.iter().any(larp_shader::spill::is_spilled));
     }
@@ -1556,6 +1599,57 @@ fn offline_limit_only_reports_reduced_parallelism() {
     assert_eq!(budget_for(8, None), (8, None));
 }
 
+// A preparation worker already owns the translation. Keep this shader local
+// to the check, out of the game's SHADERS map and retained DXIL counters.
+fn preparation_shader(container: &[u8], hash: String, mut t: Translated) -> Shader {
+    t.move_dxil();
+    Shader {
+        stage: "compute",
+        hash,
+        cull: false,
+        container: container.to_vec(),
+        builder_spilled: OnceLock::new(),
+        translated: Some(t).into(),
+        compile_started: Default::default(),
+        unreplaced: OnceLock::new(),
+        quad: OnceLock::new(),
+    }
+}
+
+/// Check a compute shader through the same root signature, sampler placement,
+/// blob validation and driver fallback as a dispatch. Unlike graphics, a CS
+/// needs no companion stages or title render state. Return None to use the
+/// standalone validator when its device or shader can differ from gameplay.
+pub fn prepare_compute_pipeline(
+    host: &larp_shader::emit::host::Host,
+    container: &[u8],
+    hash: &str,
+    shader: &larp_shader::emit::HostShader,
+) -> Option<bool> {
+    if shader.stage != larp_shader::HwStage::Cs
+        || crate::shader_cache::offline_warp()
+        || blobs::dir().is_none()
+        || crate::host::offline_host().ok()?.device != host.device
+        || crate::shader_replace::has(hash, "compute")
+        || !samplers::reusable(&shader.static_samplers)
+    {
+        return None;
+    }
+    let programs = native_programs(container).ok()?;
+    if programs.iter().any(larp_shader::spill::is_spilled) {
+        return None;
+    }
+    let t = native_half(shader.clone(), programs);
+    let cs = Arc::new(preparation_shader(container, hash.to_owned(), t));
+    blobs::waits_for_room();
+    Some(host::HostPipeline::new(&[cs], None, false).is_some())
+}
+
+/// Return the number of incomplete offline writes without saving title history.
+pub fn finish_pipeline_preparation() -> u64 {
+    blobs::finish_preparation()
+}
+
 /// Graphics shader hashes worth a host pipeline check in balanced offline
 /// preparation. No history is normal on the first run. Shader translation
 /// and the actual in-game pipeline cache are independent of this hint.
@@ -1715,6 +1809,19 @@ mod shed_tests {
     // Keep the store/shed/cleanup sequences from overlapping the counter assertions.
     static DXIL_FIXTURES: Mutex<()> = Mutex::new(());
 
+    #[test]
+    fn prepared_compute_uses_the_supplied_translation_without_retaining_its_bytes() {
+        let _guard = DXIL_FIXTURES.lock().unwrap_or_else(|e| e.into_inner());
+        let before = [2, 3].map(|i| KEPT[i].load(Ordering::Relaxed));
+        let mut host = host_shader(vec![3, 5, 8]);
+        host.stage = larp_shader::HwStage::Cs;
+        let cs = preparation_shader(&[], "test".into(), native_half(host, Vec::new()));
+        assert_eq!(cs.stage, "compute");
+        let bytes = cs.dxil_bytes_with(false, false, &|_, _| panic!("reloaded"));
+        assert_eq!(bytes.as_deref(), Some(&[3, 5, 8][..]));
+        assert_eq!(before, [2, 3].map(|i| KEPT[i].load(Ordering::Relaxed)));
+    }
+
     // Ported from DarlingLucia 03ad2d8 (LARP_SHED_DXIL).
     fn host_shader(dxil: Vec<u8>) -> larp_shader::emit::HostShader {
         larp_shader::emit::HostShader {
@@ -1776,6 +1883,65 @@ mod shed_tests {
         assert_eq!(shader.shed_dxil_if_safe_with(false, true, &|_, _| Some(vec![1, 2])), Some(2));
         assert!(std::ptr::eq(shader.translated().unwrap(), original));
         assert!(original.dxil.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_sweep_works_ahead_then_checks_the_busy_group_for_new_entries() {
+        let locks = [const { Mutex::new(()) }; 3];
+        let mut first = Some(locks[0].lock().unwrap());
+        let mut visited = Vec::new();
+        visit_shed_groups(&locks, |i| {
+            assert!(locks[i].try_lock().is_err());
+            visited.push(i);
+            if i == 1 {
+                drop(first.take());
+            }
+        });
+        assert_eq!(visited, [1, 2, 0]);
+    }
+
+    #[test]
+    fn overlapping_sweeps_probe_each_persisted_slot_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+        let _fixture = DXIL_FIXTURES.lock().unwrap_or_else(|e| e.into_inner());
+        let locks = [const { Mutex::new(()) }; SHED_GROUPS];
+        let mut shaders = HashMap::new();
+        for prefix in 0..=u8::MAX {
+            let mut key = [0; 32];
+            key[0] = prefix;
+            let s = shader("pixel", &[prefix], Some(translated(vec![1], false)), Some(translated(vec![2], false)));
+            shaders.insert(key, Arc::new(s));
+        }
+        let groups = shed_snapshot(&shaders);
+        for (i, group) in groups.iter().enumerate() {
+            assert_eq!(group.len(), 256 / SHED_GROUPS);
+            assert!(group.iter().all(|s| usize::from(s.container[0]) % SHED_GROUPS == i));
+        }
+        let probes = AtomicUsize::new(0);
+        let start = std::sync::Barrier::new(3);
+        std::thread::scope(|scope| {
+            for _ in 0..3 {
+                scope.spawn(|| {
+                    start.wait();
+                    visit_shed_groups(&locks, |i| {
+                        for s in &groups[i] {
+                            for quad in [false, true] {
+                                s.shed_dxil_if_safe_with(quad, true, &|_, quad| {
+                                    probes.fetch_add(1, Relaxed);
+                                    Some(vec![if quad { 2 } else { 1 }])
+                                });
+                            }
+                        }
+                    });
+                });
+            }
+        });
+        assert_eq!(probes.load(Relaxed), 2 * shaders.len());
+        for s in shaders.values() {
+            for slot in [&s.translated, &s.quad] {
+                assert!(slot.get().unwrap().as_ref().unwrap().dxil.lock().unwrap().is_none());
+            }
+        }
     }
 
     #[test]
