@@ -22,8 +22,8 @@ Unicode True
   !error "OUTFILE must be defined (/DOUTFILE=path)"
 !endif
 
-!define APP_NAME "VODKA"
-!define PUBLISHER "skuza-oss"
+!define APP_NAME "Vodka v8816"
+!define PUBLISHER "v8816"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 !define APP_KEY "Software\${APP_NAME}"
 

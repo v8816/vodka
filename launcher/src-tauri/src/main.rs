@@ -727,7 +727,7 @@ async fn install_update(
 /// Community links the launcher may open. Only these fixed URLs are accepted.
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("sdk-license", "https://learn.microsoft.com/legal/windows-sdk/license"),
-    ("releases", "https://github.com/skuza-oss/vodka/releases"),
+    ("releases", "https://github.com/v8816/vodka-v8816/releases"),
     ("report-issue", diagnostics::ISSUE_URL),
     ("fluxer", "https://fluxer.gg/KWtkSeP9"),
     ("kofi", "https://ko-fi.com/skuza"),
@@ -1052,25 +1052,6 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("VODKA Launcher failed to start");
-}
-
-// Preserve existing installations without selecting a developer-specific drive
-// on a new player's PC just because a folder happens to exist there.
-#[cfg(any(windows, test))]
-fn use_legacy_directory(dir: &Path, debug: bool) -> bool {
-    dir.join("launcher-config.json").is_file() || (debug && dir.parent().is_some_and(Path::is_dir))
-}
-
-#[test]
-fn release_only_reuses_an_existing_legacy_configuration() {
-    let tmp = tempfile::tempdir().unwrap();
-    let old = tmp.path().join("larp-launcher");
-    assert!(use_legacy_directory(&old, true));
-    assert!(!use_legacy_directory(&old, false));
-    fs::create_dir(&old).unwrap();
-    assert!(!use_legacy_directory(&old, false));
-    fs::write(old.join("launcher-config.json"), b"{}").unwrap();
-    assert!(use_legacy_directory(&old, false));
 }
 
 fn portable_directory(dir: &Path) -> bool {

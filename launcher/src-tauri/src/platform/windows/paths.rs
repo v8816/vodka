@@ -118,18 +118,12 @@ pub(crate) fn base_dir(
     launcher: &Path,
     fallback: impl FnOnce() -> anyhow::Result<PathBuf>,
 ) -> anyhow::Result<PathBuf> {
-    use crate::{portable_directory, use_legacy_directory};
-    let legacy = Path::new("F:/UserData/larp-launcher");
-    let portable = launcher.parent().map(Path::to_owned)
-        .filter(|dir| portable_directory(dir));
-    let base = if let Some(dir) = portable {
-        dir
-    } else if use_legacy_directory(legacy, cfg!(debug_assertions)) {
-        legacy.to_owned()
-    } else {
-        fallback()?
-    };
-    Ok(base)
+    if let Some(dir) = launcher.parent().filter(|dir| crate::portable_directory(dir)) {
+        return Ok(dir.to_owned());
+    }
+    // Keep the shared single-instance lock, but never pick up a different
+    // installation's saved executable path or overwrite its profiles.
+    Ok(fallback()?.join("v8816"))
 }
 
 pub(crate) fn shader_dir(root: &Path) -> Option<PathBuf> {
@@ -137,6 +131,16 @@ pub(crate) fn shader_dir(root: &Path) -> Option<PathBuf> {
     [root.join("shader-replace"), source_shaders]
         .into_iter()
         .find(|p| p.is_dir())
+}
+
+#[test]
+fn fork_keeps_its_config_separate_and_respects_portable_mode() {
+    let temp = tempfile::tempdir().unwrap();
+    let launcher = temp.path().join("vodka-launcher.exe");
+    let shared = temp.path().join("app.skuza.vodka");
+    assert_eq!(base_dir(&launcher, || Ok(shared.clone())).unwrap(), shared.join("v8816"));
+    std::fs::write(temp.path().join("vodka-portable.txt"), "").unwrap();
+    assert_eq!(base_dir(&launcher, || panic!("portable")).unwrap(), temp.path());
 }
 
 pub(crate) use crate::config::validate_path as check_path;

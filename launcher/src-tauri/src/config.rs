@@ -93,6 +93,8 @@ pub struct LaunchOptions {
     pub mip_bias: Option<f32>,
     /// Zero lets the runtime choose based on the available CPU threads.
     pub subrender_workers: u8,
+    /// Windows child-process overrides for the Vodka v8816 streaming profile.
+    pub v8816_streaming: bool,
     pub lazy_pipelines: bool,
     pub prepare_mode: String,
     pub perf_overlay: bool,
@@ -173,6 +175,7 @@ impl Default for LaunchOptions {
             rt: "hardware".into(),
             mip_bias: None,
             subrender_workers: 0,
+            v8816_streaming: cfg!(windows),
             lazy_pipelines: false,
             prepare_mode: "full".into(),
             perf_overlay: false,

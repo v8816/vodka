@@ -827,7 +827,11 @@ fn mfg_unlocker_auto_resolves_and_requires_streamline() {
 }
 
 /// These overrides pass through unless the user explicitly selects a mode.
-const OPTIONAL_OVERRIDES: &[&str] = &["LARP_D3D12_DRED", "LARP_DUALSENSE", "LARP_DS_SDL"];
+const OPTIONAL_OVERRIDES: &[&str] = &[
+    "LARP_D3D12_DRED", "LARP_DUALSENSE", "LARP_DS_SDL",
+    "LARP_DEFER_LISTS", "LARP_DSTORAGE_PRIORITY", "LARP_LIGHTING_SPLIT", "LARP_P11_SPLIT",
+    "LARP_AUDIO_TIMING", "LARP_INFLATE_STATS", "LARP_THIN_TRACE_MS",
+];
 
 /// Every `"LARP_*"` key literal in `prepare_command`'s source, so a key added there later
 /// without adding it to [`MANAGED_LARP_ENV_KEYS`] fails this test.

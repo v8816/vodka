@@ -265,6 +265,18 @@ fn build_for_adapter(
     };
     child.env("LARP_SHADER_REPLACE", dir);
     let launch = &config.launch;
+    // Apply the same profile before the early returns for offline preparation.
+    // Off preserves the normal runtime defaults and any user-supplied overrides.
+    if cfg!(windows) && launch.v8816_streaming {
+        child
+            .env("LARP_DEFER_LISTS", "0")
+            .env("LARP_DSTORAGE_PRIORITY", "match")
+            .env("LARP_LIGHTING_SPLIT", "0")
+            .env("LARP_P11_SPLIT", "0")
+            .env("LARP_AUDIO_TIMING", "1")
+            .env("LARP_INFLATE_STATS", "1")
+            .env("LARP_THIN_TRACE_MS", "50");
+    }
     if kind == Kind::Shaders {
         // Match the screen effects selected during play without requiring a writable profile.
         if paths.data_dir.is_absolute() {
