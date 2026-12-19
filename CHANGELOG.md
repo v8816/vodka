@@ -2,6 +2,15 @@
 
 ## 0.8.1 - Launcher startup crash fix with mod proxies and native Ultrawide Auto resolution
 
+### Vodka v8816 preview 1 · 2026-12-19
+
+- Add the Windows streaming mode under Advanced → Performance. Keep the fork's settings, shortcuts and manual release downloads separate.
+- Prioritize shader discovery and share successful graphics checks. Prepare compatible compute pipelines for the game. Verify graphics cache hits independently of local compute files.
+- Reuse validated cache payloads and matching depth-only mesh states. Recheck spare memory before assigning more work to reserve threads.
+- Keep shader sidecars byte-identical on Windows checkouts. Preserve the shader pack check and the original shader and pipeline formats.
+
+### Upstream 0.8.1
+
 **Upgrade from v0.8.0.** Keep your shader cache. Zero shader or runtime changes (all 25,904 verified programs and existing driver pipelines stay 100% warm).
 
 ### Launcher hotfixes
