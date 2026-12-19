@@ -35,5 +35,7 @@ jobs:
         run: node --test scripts/tests/issue-logs.test.mjs
       - name: Install pnpm
         run: npm install --global pnpm@11.21.0
+      - name: Set up the release shader compiler
+        run: .\scripts\ci-release-dxc.ps1
       - name: Check runtime and launcher
         run: .\scripts\check.ps1
